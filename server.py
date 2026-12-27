@@ -12,6 +12,13 @@ import os
 from pathlib import Path
 from typing import Literal
 
+try:
+    import certifi
+
+    os.environ.setdefault("SSL_CERT_FILE", certifi.where())
+except Exception:
+    pass
+
 import httpx
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
@@ -52,6 +59,7 @@ class TranscriptRequest(BaseModel):
     url: str = Field(..., min_length=1)
     source_lang: str = "en"
     merge: bool = True
+    cookies_browser: str | None = None
 
 
 class ManualTranscriptRequest(BaseModel):
@@ -148,8 +156,9 @@ async def api_youtube_transcript(req: TranscriptRequest) -> dict:
     preferred = [req.source_lang] if req.source_lang and req.source_lang != "auto" else None
 
     try:
+        cookies = req.cookies_browser if req.cookies_browser and req.cookies_browser != "none" else None
         _, detected_lang, cues = await asyncio.to_thread(
-            fetch_youtube_transcript, video_id, preferred, req.merge
+            fetch_youtube_transcript, video_id, preferred, req.merge, cookies
         )
         meta = await meta_task
         return {
@@ -164,10 +173,12 @@ async def api_youtube_transcript(req: TranscriptRequest) -> dict:
         meta = await meta_task
         err_name = type(exc).__name__
         err_msg = str(exc)
+        print(f"[YuetVoice] Transcript fetch failed for {video_id}: {err_name}: {err_msg}")
         is_blocked = (
             "Blocked" in err_name
             or "RequestBlocked" in err_msg
             or "IpBlocked" in err_msg
+            or "Sign in to confirm" in err_msg
             or "blocking requests" in err_msg.lower()
         )
         return {
@@ -176,12 +187,13 @@ async def api_youtube_transcript(req: TranscriptRequest) -> dict:
             "title": meta["title"] or f"YouTube Video ({video_id})",
             "author": meta["author"],
             "error_code": "ip_blocked" if is_blocked else "no_captions",
+            "detail": err_msg[:300],
             "message": (
-                "YouTube blocked automatic caption fetching from this IP address. "
-                "The video is loaded below — you can paste its YouTube transcript (or .srt), "
-                "or switch to Live Audio mode."
+                "YouTube asked for bot verification / blocked unauthenticated caption fetching on this network. "
+                "Click 'Retry with Chrome Cookies' (or Edge/Safari in Settings) to use your logged-in YouTube session, "
+                "or paste the transcript / use Live Audio mode."
                 if is_blocked
-                else f"No captions could be loaded for this video ({err_msg[:180]}). You can paste a transcript or use Live Audio mode."
+                else f"No captions could be loaded for this video ({err_msg[:180]}). You can retry with browser cookies, paste a transcript, or use Live Audio mode."
             ),
             "cues": [],
         }

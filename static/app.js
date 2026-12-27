@@ -50,6 +50,7 @@
       baseVolume: 85,
       dubVolume: 100,
       speed: "auto",
+      cookiesBrowser: "none",
     },
   };
 
@@ -109,6 +110,7 @@
     cfgSourceLang: $("cfg-source-lang"),
     cfgStyle: $("cfg-style"),
     cfgProvider: $("cfg-provider"),
+    cfgCookiesBrowser: $("cfg-cookies-browser"),
     cfgApiKey: $("cfg-api-key"),
     cfgBaseVol: $("cfg-base-vol"),
     baseVolVal: $("base-vol-val"),
@@ -181,6 +183,7 @@
     els.cfgSourceLang.value = s.sourceLang;
     els.cfgStyle.value = s.style;
     els.cfgProvider.value = s.provider;
+    if (els.cfgCookiesBrowser) els.cfgCookiesBrowser.value = s.cookiesBrowser || "none";
     els.cfgApiKey.value = s.apiKey;
     els.cfgBaseVol.value = String(s.baseVolume);
     els.baseVolVal.textContent = `${s.baseVolume}%`;
@@ -752,10 +755,11 @@
     }
   }
 
-  async function loadYouTubeUrl(url) {
+  async function loadYouTubeUrl(url, cookiesOverride = null) {
     hideNotice();
     els.btnLoadYt.disabled = true;
     els.btnLoadYt.textContent = "Loading…";
+    const browserCookies = cookiesOverride || state.settings.cookiesBrowser || "none";
     try {
       const resp = await fetch("/api/youtube/transcript", {
         method: "POST",
@@ -764,6 +768,7 @@
           url,
           source_lang: state.settings.sourceLang,
           merge: true,
+          cookies_browser: browserCookies === "none" ? null : browserCookies,
         }),
       });
       const data = await safeJson(resp);
@@ -781,17 +786,26 @@
           els.railMeta.textContent = "Video loaded · Awaiting captions or Live Audio";
           mountYouTubePlayer(data.video_id);
         }
-        showNotice("Captions Unavailable Automatically", data.message, [
+        const actions = [
+          {
+            label: "Retry with Chrome Cookies",
+            primary: true,
+            onClick: () => {
+              state.settings.cookiesBrowser = "chrome";
+              saveSettings();
+              loadYouTubeUrl(url, "chrome");
+            },
+          },
           {
             label: "Paste Transcript / SRT",
-            primary: true,
             onClick: () => openPasteModal(url),
           },
           {
-            label: "Use Live Audio Mode",
+            label: "Live Audio Mode",
             onClick: () => switchMode("live"),
           },
-        ]);
+        ];
+        showNotice("Captions Unavailable Automatically", data.message, actions);
       }
     } catch (err) {
       showNotice("Could Not Load Video", err.message || "Please check the YouTube URL.");
@@ -1372,6 +1386,7 @@
       state.settings.sourceLang = els.cfgSourceLang.value;
       state.settings.style = els.cfgStyle.value;
       state.settings.provider = els.cfgProvider.value;
+      if (els.cfgCookiesBrowser) state.settings.cookiesBrowser = els.cfgCookiesBrowser.value;
       state.settings.apiKey = els.cfgApiKey.value.trim();
       state.settings.baseVolume = Number(els.cfgBaseVol.value);
       state.settings.dubVolume = Number(els.cfgDubVol.value);

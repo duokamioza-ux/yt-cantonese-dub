@@ -206,27 +206,49 @@ def _pick_ytdlp_track(
     return None
 
 
+def _download_subtitle_url(ydl, url: str) -> str:
+    """Download subtitle payload via yt-dlp urlopen with httpx+certifi fallback."""
+    try:
+        return ydl.urlopen(url).read().decode("utf-8", errors="replace")
+    except Exception:
+        import httpx
+
+        resp = httpx.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=20.0, follow_redirects=True)
+        resp.raise_for_status()
+        return resp.text
+
+
 def _fetch_via_ytdlp(
     video_id: str,
     langs: list[str],
+    cookies_browser: str | None = None,
 ) -> tuple[str, list[dict]] | None:
-    """Extract manual or auto-generated YouTube captions via yt-dlp (TV client + fallback)."""
+    """Extract manual or auto-generated YouTube captions via yt-dlp."""
     import json
     import yt_dlp
 
     url = f"https://www.youtube.com/watch?v={video_id}"
     last_err: Exception | None = None
 
-    for client_list in (["tv"], ["web"], ["mweb"]):
-        opts = {
+    # Try TV client first (most resilient without cookies), then yt-dlp default, then fallbacks
+    client_attempts: list[list[str] | None] = (
+        [None, ["tv"], ["web"]] if cookies_browser else [["tv"], None, ["tv_embedded"], ["android_vr"], ["web"]]
+    )
+
+    for client_list in client_attempts:
+        opts: dict = {
             "quiet": True,
             "no_warnings": True,
             "skip_download": True,
             "ignore_no_formats_error": True,
             "writesubtitles": True,
             "writeautomaticsub": True,
-            "extractor_args": {"youtube": {"player_client": client_list}},
         }
+        if client_list is not None:
+            opts["extractor_args"] = {"youtube": {"player_client": client_list}}
+        if cookies_browser and cookies_browser != "none":
+            opts["cookiesfrombrowser"] = (cookies_browser,)
+
         try:
             with yt_dlp.YoutubeDL(opts) as ydl:
                 info = ydl.extract_info(url, download=False)
@@ -242,7 +264,7 @@ def _fetch_via_ytdlp(
                 # Prefer json3 for exact millisecond timestamps, fallback to vtt/srt
                 json3 = next((t for t in tracks if t.get("ext") == "json3" and t.get("url")), None)
                 if json3:
-                    body = ydl.urlopen(json3["url"]).read().decode("utf-8", errors="replace")
+                    body = _download_subtitle_url(ydl, json3["url"])
                     raw_items = _parse_json3_events(json.loads(body))
                     if raw_items:
                         return detected_lang, raw_items
@@ -252,7 +274,7 @@ def _fetch_via_ytdlp(
                     None,
                 )
                 if vtt_or_srt:
-                    body = ydl.urlopen(vtt_or_srt["url"]).read().decode("utf-8", errors="replace")
+                    body = _download_subtitle_url(ydl, vtt_or_srt["url"])
                     parsed_cues = parse_manual_transcript(body, merge=False)
                     if parsed_cues:
                         raw_items = [
@@ -309,11 +331,13 @@ def fetch_youtube_transcript(
     url_or_id: str,
     preferred_languages: list[str] | None = None,
     merge: bool = True,
+    cookies_browser: str | None = None,
 ) -> tuple[str, str, list[TranscriptCue]]:
     """Fetch timed captions for a YouTube video.
 
-    Uses yt-dlp (TV/Web subtitle extraction) as primary engine for maximum reliability
-    across manual & auto-generated captions, with automatic fallback to youtube-transcript-api.
+    Uses yt-dlp (TV/Default/Web subtitle extraction, with optional browser cookies) as
+    primary engine for maximum reliability across manual & auto-generated captions,
+    with automatic fallback to youtube-transcript-api.
     Returns (video_id, detected_language, list[TranscriptCue]).
     """
     video_id = extract_video_id(url_or_id)
@@ -336,7 +360,7 @@ def fetch_youtube_transcript(
 
     # 1. Primary: yt-dlp subtitle & auto-caption extraction (resilient to bot checks)
     try:
-        ytdlp_res = _fetch_via_ytdlp(video_id, langs)
+        ytdlp_res = _fetch_via_ytdlp(video_id, langs, cookies_browser=cookies_browser)
         if ytdlp_res:
             detected_lang, raw_items = ytdlp_res
     except Exception as exc:

@@ -359,6 +359,19 @@
         </select>
       </div>
 
+      <div class="field-group">
+        <label for="cfg-cookies-browser">YouTube Browser Cookies <span class="label-opt">(Fixes IP / Bot Blocks)</span></label>
+        <select id="cfg-cookies-browser">
+          <option value="none" selected>None (Auto)</option>
+          <option value="chrome">Google Chrome</option>
+          <option value="edge">Microsoft Edge</option>
+          <option value="safari">Safari (macOS)</option>
+          <option value="firefox">Firefox</option>
+          <option value="brave">Brave</option>
+        </select>
+        <p class="field-help">If YouTube blocks caption fetching on your network, pick the browser where you're signed into YouTube.</p>
+      </div>
+
       <div class="field-group" id="api-key-group">
         <label for="cfg-api-key">API Key <span class="label-opt">(Optional for Free mode)</span></label>
         <input

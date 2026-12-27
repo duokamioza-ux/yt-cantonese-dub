@@ -8,9 +8,9 @@ if not exist ".venv\Scripts\python.exe" (
   python -m venv .venv
 )
 
-echo [YuetVoice] Installing / checking dependencies...
-.venv\Scripts\pip.exe install --quiet --upgrade pip
-.venv\Scripts\pip.exe install --quiet -r requirements.txt
+echo [YuetVoice] Installing / updating dependencies (including yt-dlp)...
+.venv\Scripts\pip.exe install --upgrade pip >nul
+.venv\Scripts\pip.exe install --upgrade -r requirements.txt
 
 echo.
 echo ==========================================================

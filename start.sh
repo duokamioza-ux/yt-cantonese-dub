@@ -9,9 +9,9 @@ if [ ! -d ".venv" ]; then
   python3 -m venv .venv
 fi
 
-echo "[YuetVoice] Installing / checking dependencies..."
-.venv/bin/pip install --quiet --upgrade pip
-.venv/bin/pip install --quiet -r requirements.txt
+echo "[YuetVoice] Installing / updating dependencies (including yt-dlp)..."
+.venv/bin/pip install --upgrade pip >/dev/null
+.venv/bin/pip install --upgrade -r requirements.txt
 
 echo ""
 echo "=========================================================="
