@@ -786,26 +786,20 @@
           els.railMeta.textContent = "Video loaded · Awaiting captions or Live Audio";
           mountYouTubePlayer(data.video_id);
         }
+        const retryWith = (browser) => {
+          state.settings.cookiesBrowser = browser;
+          saveSettings();
+          loadYouTubeUrl(url, browser);
+        };
         const actions = [
-          {
-            label: "Retry with Chrome Cookies",
-            primary: true,
-            onClick: () => {
-              state.settings.cookiesBrowser = "chrome";
-              saveSettings();
-              loadYouTubeUrl(url, "chrome");
-            },
-          },
-          {
-            label: "Paste Transcript / SRT",
-            onClick: () => openPasteModal(url),
-          },
-          {
-            label: "Live Audio Mode",
-            onClick: () => switchMode("live"),
-          },
+          { label: "Retry with Chrome Cookies", primary: true, onClick: () => retryWith("chrome") },
+          { label: "Edge Cookies", onClick: () => retryWith("edge") },
+          { label: "Safari Cookies", onClick: () => retryWith("safari") },
+          { label: "Paste Transcript / SRT", onClick: () => openPasteModal(url) },
+          { label: "Live Audio Mode", onClick: () => switchMode("live") },
         ];
-        showNotice("Captions Unavailable Automatically", data.message, actions);
+        const msg = data.detail ? `${data.message} [Detail: ${data.detail}]` : data.message;
+        showNotice("Captions Unavailable Automatically", msg, actions);
       }
     } catch (err) {
       showNotice("Could Not Load Video", err.message || "Please check the YouTube URL.");
