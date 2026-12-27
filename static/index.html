@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>粵聲 YuetVoice — Real-Time YouTube Cantonese Voice Translator</title>
+  <meta
+    name="description"
+    content="Real-time voice translation and colloquial Hong Kong Cantonese dubbing for YouTube videos and live browser audio, with automatic audio ducking and bilingual subtitles."
+  />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23d94436'/%3E%3Ctext x='16' y='23' font-size='18' font-weight='700' text-anchor='middle' fill='%23fffaf5' font-family='sans-serif'%3E%E7%B2%B5%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Noto+Sans+HK:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Studio Header -->
+    <header class="studio-header">
+      <div class="brand">
+        <span class="brand-seal" aria-hidden="true">粵</span>
+        <div class="brand-text">
+          <h1 class="brand-title">粵聲 <span class="brand-latin">YuetVoice</span></h1>
+          <span class="brand-sub">Real-Time Cantonese Dubbing Studio</span>
+        </div>
+      </div>
+
+      <nav class="mode-switcher" role="tablist" aria-label="Studio Mode">
+        <button
+          id="tab-youtube"
+          class="mode-btn is-active"
+          role="tab"
+          aria-selected="true"
+          data-mode="youtube"
+        >
+          YouTube Dub
+        </button>
+        <button
+          id="tab-live"
+          class="mode-btn"
+          role="tab"
+          aria-selected="false"
+          data-mode="live"
+        >
+          Live Audio
+        </button>
+      </nav>
+
+      <div class="header-actions">
+        <button id="btn-open-settings" class="settings-trigger" type="button" aria-label="Open Studio Settings">
+          <span class="status-dot" id="engine-status-dot"></span>
+          <span id="engine-summary-label">Free Native 粵語 · 曉佳</span>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="4" y1="21" x2="4" y2="14"></line>
+            <line x1="4" y1="10" x2="4" y2="3"></line>
+            <line x1="12" y1="21" x2="12" y2="12"></line>
+            <line x1="12" y1="8" x2="12" y2="3"></line>
+            <line x1="20" y1="21" x2="20" y2="16"></line>
+            <line x1="20" y1="12" x2="20" y2="3"></line>
+            <line x1="1" y1="14" x2="7" y2="14"></line>
+            <line x1="9" y1="8" x2="15" y2="8"></line>
+            <line x1="17" y1="16" x2="23" y2="16"></line>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- MODE 1: YOUTUBE DUBBING STUDIO -->
+    <main id="view-youtube" class="studio-main">
+      <!-- URL Loader Bar -->
+      <section class="command-bar" aria-label="YouTube Video Input">
+        <form id="yt-load-form" class="url-form">
+          <label for="yt-url-input" class="sr-only">YouTube Video URL</label>
+          <div class="url-input-wrap">
+            <svg class="url-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path d="M22.54 6.42a2.78 2.78 0 0 0-1.94-2C18.88 4 12 4 12 4s-6.88 0-8.6.46a2.78 2.78 0 0 0-1.94 2A29 29 0 0 0 1 11.75a29 29 0 0 0 .46 5.33A2.78 2.78 0 0 0 3.4 19c1.72.46 8.6.46 8.6.46s6.88 0 8.6-.46a2.78 2.78 0 0 0 1.94-2 29 29 0 0 0 .46-5.25 29 29 0 0 0-.46-5.33z"></path>
+              <polygon points="9.75 15.02 15.5 11.75 9.75 8.48 9.75 15.02"></polygon>
+            </svg>
+            <input
+              id="yt-url-input"
+              type="text"
+              placeholder="Paste any YouTube URL or video ID (e.g. youtube.com/watch?v=...)"
+              autocomplete="off"
+              spellcheck="false"
+            />
+          </div>
+          <button id="btn-load-yt" class="btn-primary" type="submit">Load &amp; Dub</button>
+        </form>
+
+        <div class="quick-actions">
+          <button id="btn-load-demo" class="btn-subtle" type="button">Try Synced Demo</button>
+          <button id="btn-open-paste" class="btn-subtle" type="button">Paste Transcript / SRT</button>
+        </div>
+      </section>
+
+      <!-- Alert / Helper Strip (Hidden by default) -->
+      <div id="yt-notice" class="notice-strip is-hidden" role="status">
+        <div class="notice-body">
+          <strong id="yt-notice-title">Notice</strong>
+          <p id="yt-notice-text"></p>
+        </div>
+        <div class="notice-actions" id="yt-notice-actions"></div>
+      </div>
+
+      <!-- Two-Column Studio Workspace -->
+      <section class="workspace-grid">
+        <!-- Left: Cinema Stage & Broadcast Mixer -->
+        <div class="stage-column">
+          <div class="video-stage" id="video-stage">
+            <div id="yt-player-host" class="yt-player-host"></div>
+
+            <!-- Empty Stage Welcome -->
+            <div id="stage-empty" class="stage-empty">
+              <div class="empty-inner">
+                <p class="empty-eyebrow">English &rarr; 廣東話口語</p>
+                <h2 class="empty-heading">Watch YouTube with live Hong Kong Cantonese voice dubbing</h2>
+                <p class="empty-copy">
+                  Paste a YouTube link above to sync real-time colloquial Cantonese neural audio with automatic background ducking, or try the built-in 3Blue1Brown demo right away.
+                </p>
+                <div class="empty-cta-row">
+                  <button id="btn-empty-demo" class="btn-primary" type="button">Launch Synced Demo</button>
+                  <button id="btn-empty-live" class="btn-ghost" type="button">Switch to Live Audio Mode</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Cinematic Bilingual Subtitle Overlay -->
+            <div id="subtitle-overlay" class="subtitle-overlay is-hidden" aria-live="polite">
+              <div class="on-air-indicator is-hidden" id="on-air-badge">
+                <span class="on-air-dot"></span>
+                <span>配音中 · DUBBING</span>
+              </div>
+              <div class="subtitle-box">
+                <p id="sub-cantonese" class="sub-cantonese"></p>
+                <p id="sub-source" class="sub-source"></p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Broadcast Mixer Strip -->
+          <div class="mixer-strip" aria-label="Dubbing Audio Mixer">
+            <div class="mixer-group">
+              <button id="btn-toggle-dub" class="dub-master-btn is-on" type="button" aria-pressed="true">
+                <span class="dub-led"></span>
+                <span id="dub-master-label">Cantonese Dub ON</span>
+              </button>
+
+              <button id="btn-timeline-play" class="btn-icon-text" type="button" title="Play dubbed timeline directly">
+                <svg id="icon-play-timeline" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <polygon points="6 4 20 12 6 20 6 4"></polygon>
+                </svg>
+                <span id="label-play-timeline">Play Dub</span>
+              </button>
+            </div>
+
+            <div class="mixer-divider"></div>
+
+            <div class="mixer-control">
+              <label for="select-voice">HK Voice</label>
+              <div class="voice-row">
+                <select id="select-voice" aria-label="Hong Kong Cantonese Voice">
+                  <option value="zh-HK-HiuGaaiNeural">曉佳 HiuGaai (F)</option>
+                  <option value="zh-HK-WanLungNeural">雲龍 WanLung (M)</option>
+                  <option value="zh-HK-HiuMaanNeural">曉曼 HiuMaan (F)</option>
+                  <option value="browser-zh-HK">Browser TTS (Offline)</option>
+                </select>
+                <button id="btn-preview-voice" class="btn-micro" type="button" title="Preview Cantonese voice">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="mixer-control">
+              <label for="slider-duck">Original Vol <span id="duck-val-label" class="mono-val">15%</span></label>
+              <input id="slider-duck" type="range" min="0" max="80" step="5" value="15" />
+            </div>
+
+            <div class="mixer-control">
+              <label for="select-speed">Pace</label>
+              <select id="select-speed" aria-label="Dubbing Speed">
+                <option value="auto" selected>Auto-fit</option>
+                <option value="1.0">1.0x</option>
+                <option value="1.1">1.1x</option>
+                <option value="1.2">1.2x</option>
+              </select>
+            </div>
+
+            <div class="mixer-control mixer-toggles">
+              <button id="btn-toggle-subs" class="btn-chip is-active" type="button" aria-pressed="true">CC</button>
+              <span id="buffer-telemetry" class="telemetry-mono">Idle</span>
+            </div>
+          </div>
+
+          <!-- Instant Single-Line Cantonese Dub Bar -->
+          <section class="instant-bar" aria-label="Instant Cantonese Phrase Dubbing">
+            <form id="instant-dub-form" class="instant-form">
+              <label for="instant-input" class="instant-label">Instant Dub</label>
+              <input
+                id="instant-input"
+                type="text"
+                placeholder="Type any English line to test real-time colloquial Cantonese dubbing..."
+                autocomplete="off"
+              />
+              <button id="btn-instant-dub" class="btn-subtle" type="submit">Translate &amp; Speak</button>
+            </form>
+            <div id="instant-result" class="instant-result is-hidden">
+              <span id="instant-cantonese" class="instant-yue"></span>
+              <span id="instant-meta" class="telemetry-mono"></span>
+            </div>
+          </section>
+        </div>
+
+        <!-- Right: Synchronized Bilingual Transcript Rail -->
+        <aside class="transcript-rail" aria-label="Bilingual Transcript">
+          <div class="rail-header">
+            <div class="rail-title-wrap">
+              <h2 id="rail-video-title" class="rail-title">Bilingual Transcript</h2>
+              <span id="rail-meta" class="rail-meta">No video loaded</span>
+            </div>
+            <div class="rail-actions">
+              <button id="btn-export-srt" class="btn-micro-text" type="button" disabled title="Export Cantonese subtitles as SRT">
+                Export .SRT
+              </button>
+            </div>
+          </div>
+
+          <div id="transcript-list" class="transcript-list" role="list">
+            <div class="rail-empty">
+              <p>Timed bilingual segments will appear here as soon as a video or transcript is loaded.</p>
+              <p class="rail-hint">Click any line to jump straight to that moment and hear the Cantonese dub.</p>
+            </div>
+          </div>
+        </aside>
+      </section>
+    </main>
+
+    <!-- MODE 2: LIVE AUDIO CAPTURE & SPEECH-TO-SPEECH STUDIO -->
+    <main id="view-live" class="studio-main is-hidden">
+      <section class="live-grid">
+        <div class="live-stage">
+          <div class="live-header-row">
+            <div>
+              <h2 class="live-heading">Live Audio &rarr; Real-Time Cantonese Dub</h2>
+              <p class="live-sub">
+                Works on YouTube livestreams, uncaptioned videos, or live speakers. Choose zero-key Browser Speech Recognition or capture a YouTube browser tab directly.
+              </p>
+            </div>
+            <span id="ws-status-pill" class="ws-pill">Ready</span>
+          </div>
+
+          <!-- Live Waveform Canvas -->
+          <div class="waveform-stage">
+            <canvas id="waveform-canvas" width="720" height="170"></canvas>
+            <div class="waveform-overlay-text">
+              <p id="live-current-yue" class="live-sub-yue">Waiting for live audio…</p>
+              <p id="live-current-src" class="live-sub-src">Start Live Speech or Capture a YouTube Tab below</p>
+            </div>
+          </div>
+
+          <!-- Capture Controls -->
+          <div class="live-controls-bar">
+            <div class="live-source-cards">
+              <button id="btn-live-speech" class="capture-btn" type="button">
+                <span class="capture-title">Start Live Speech (Free · No Key)</span>
+                <span class="capture-desc">Continuous browser speech recognition &rarr; instant HK Cantonese neural voice</span>
+              </button>
+
+              <button id="btn-live-tab" class="capture-btn" type="button">
+                <span class="capture-title">Capture YouTube Tab Audio</span>
+                <span class="capture-desc">Share any YouTube tab with audio &rarr; VAD chunking &rarr; Gemini / OpenAI speech dub</span>
+              </button>
+            </div>
+
+            <div class="live-stop-row is-hidden" id="live-active-bar">
+              <div class="live-active-info">
+                <span class="on-air-dot"></span>
+                <span id="live-active-label">Listening…</span>
+              </div>
+              <button id="btn-stop-live" class="btn-primary" type="button">Stop Capture</button>
+            </div>
+          </div>
+
+          <!-- Manual Live Utterance Test -->
+          <form id="live-manual-form" class="instant-form live-manual-form">
+            <label for="live-manual-input" class="instant-label">WebSocket Test</label>
+            <input
+              id="live-manual-input"
+              type="text"
+              placeholder="Send a live English sentence over WebSocket for real-time Cantonese dubbing..."
+              autocomplete="off"
+            />
+            <button class="btn-subtle" type="submit">Stream Line</button>
+          </form>
+        </div>
+
+        <!-- Right: Live Dubbing Feed -->
+        <aside class="transcript-rail" aria-label="Live Translation Feed">
+          <div class="rail-header">
+            <div class="rail-title-wrap">
+              <h2 class="rail-title">Live Cantonese Feed</h2>
+              <span id="live-feed-count" class="rail-meta">0 utterances</span>
+            </div>
+            <button id="btn-clear-live" class="btn-micro-text" type="button">Clear</button>
+          </div>
+          <div id="live-feed-list" class="transcript-list">
+            <div class="rail-empty">
+              <p>Live translated Cantonese lines will stream here in real time with replay controls.</p>
+            </div>
+          </div>
+        </aside>
+      </section>
+    </main>
+  </div>
+
+  <!-- Slide-Over Studio Settings Drawer -->
+  <div id="settings-backdrop" class="drawer-backdrop is-hidden" aria-hidden="true"></div>
+  <aside id="settings-drawer" class="settings-drawer is-hidden" aria-label="Studio Engine Settings">
+    <div class="drawer-header">
+      <h2>Studio Engine &amp; Voice</h2>
+      <button id="btn-close-settings" class="btn-icon-close" type="button" aria-label="Close Settings">&times;</button>
+    </div>
+
+    <div class="drawer-body">
+      <div class="field-group">
+        <label for="cfg-source-lang">Source Language</label>
+        <select id="cfg-source-lang">
+          <option value="en" selected>English</option>
+          <option value="auto">Auto-detect</option>
+          <option value="ja">Japanese (日本語)</option>
+          <option value="ko">Korean (한국어)</option>
+          <option value="zh">Mandarin (普通話)</option>
+          <option value="es">Spanish</option>
+          <option value="fr">French</option>
+        </select>
+      </div>
+
+      <div class="field-group">
+        <label for="cfg-style">Cantonese Style</label>
+        <select id="cfg-style">
+          <option value="colloquial_yue" selected>廣東話口語 · Natural Colloquial HK</option>
+          <option value="written_zh_hk">書面語 · Standard HK Written Chinese</option>
+        </select>
+        <p class="field-help">Colloquial HK uses authentic spoken Cantonese (係、唔、嘅、咗、點解、睇片) instead of stiff written text.</p>
+      </div>
+
+      <div class="field-group">
+        <label for="cfg-provider">Translation Provider</label>
+        <select id="cfg-provider">
+          <option value="free" selected>Built-in Free (Native Cantonese · No Key)</option>
+          <option value="gemini">Google Gemini (gemini-2.5-flash · Best Context &amp; Tab Audio)</option>
+          <option value="openai">OpenAI (gpt-4o-mini + Whisper Tab Audio)</option>
+        </select>
+      </div>
+
+      <div class="field-group" id="api-key-group">
+        <label for="cfg-api-key">API Key <span class="label-opt">(Optional for Free mode)</span></label>
+        <input
+          id="cfg-api-key"
+          type="password"
+          placeholder="Paste Gemini or OpenAI API key…"
+          autocomplete="off"
+        />
+        <p class="field-help">Stored only in your browser's localStorage and sent per request. Required only for Gemini/OpenAI or direct Tab Audio transcription.</p>
+      </div>
+
+      <div class="field-group">
+        <label for="cfg-base-vol">Base YouTube Volume <span id="base-vol-val" class="mono-val">85%</span></label>
+        <input id="cfg-base-vol" type="range" min="20" max="100" step="5" value="85" />
+        <p class="field-help">Original YouTube volume during pauses between Cantonese dubbed lines.</p>
+      </div>
+
+      <div class="field-group">
+        <label for="cfg-dub-vol">Cantonese Dub Volume <span id="dub-vol-val" class="mono-val">100%</span></label>
+        <input id="cfg-dub-vol" type="range" min="30" max="100" step="5" value="100" />
+      </div>
+    </div>
+
+    <div class="drawer-footer">
+      <button id="btn-save-settings" class="btn-primary btn-full" type="button">Apply Studio Settings</button>
+    </div>
+  </aside>
+
+  <!-- Paste Transcript / Upload SRT Modal -->
+  <div id="paste-backdrop" class="modal-backdrop is-hidden" aria-hidden="true"></div>
+  <div id="paste-modal" class="modal-dialog is-hidden" role="dialog" aria-modal="true" aria-labelledby="paste-modal-title">
+    <div class="modal-header">
+      <h2 id="paste-modal-title">Paste YouTube Transcript or Upload SRT / VTT</h2>
+      <button id="btn-close-paste" class="btn-icon-close" type="button" aria-label="Close">&times;</button>
+    </div>
+    <div class="modal-body">
+      <p class="field-help">
+        On YouTube, click <strong>Show transcript</strong> under a video, select all, and paste below — or upload an <code>.srt</code> / <code>.vtt</code> file. Timestamps sync automatically with the YouTube player.
+      </p>
+      <div class="field-group">
+        <label for="paste-yt-url">YouTube URL <span class="label-opt">(optional — syncs with player)</span></label>
+        <input id="paste-yt-url" type="text" placeholder="https://www.youtube.com/watch?v=..." />
+      </div>
+      <div class="field-group">
+        <div class="label-row">
+          <label for="paste-transcript-text">Transcript / Subtitles</label>
+          <label class="file-upload-btn">
+            Load .SRT / .VTT
+            <input id="file-srt-input" type="file" accept=".srt,.vtt,.txt" hidden />
+          </label>
+        </div>
+        <textarea
+          id="paste-transcript-text"
+          rows="8"
+          placeholder="0:01&#10;Hey everyone, welcome back to the channel!&#10;0:05&#10;Today we are looking at how real-time translation works."
+        ></textarea>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button id="btn-cancel-paste" class="btn-subtle" type="button">Cancel</button>
+      <button id="btn-submit-paste" class="btn-primary" type="button">Load &amp; Sync Dubbing</button>
+    </div>
+  </div>
+
+  <!-- Hidden Audio Player for Cantonese Dubbing -->
+  <audio id="dub-audio-player" preload="auto"></audio>
+
+  <script src="https://www.youtube.com/iframe_api"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>
